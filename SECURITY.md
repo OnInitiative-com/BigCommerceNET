@@ -4,8 +4,8 @@ Currently supported .NET versions of the "BigCommerceNET" repository with respec
 
 | .NET Version | Supported          |
 | -------      | ------------------ |
-| 8.0.x        | :white_check_mark: |
-| < 8.0        | :x:                |
+| 11.0.x       | :white_check_mark: |
+| < 11.0       | :x:                |
 
 **Reporting a Vulnerability**
 

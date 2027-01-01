@@ -1,6 +1,7 @@
 ﻿using BigCommerceNET.Misc;
 using BigCommerceNET.Models.Command;
 using BigCommerceNET.Models.Category;
+using BigCommerceNET.Models.Configuration;
 using BigCommerceNET.Services;
 using Netco.ActionPolicyServices;
 
@@ -33,7 +34,7 @@ namespace BigCommerceNET
 
             for (var i = 1; i < int.MaxValue; i++)
             {
-                var endpoint = "";//mainEndpoint.ConcatParams(ParamsBuilder.CreateGetNextPageParams(new BigCommerceCommandConfig(i, RequestMaxLimit)));
+                var endpoint = ParamsBuilder.CreateGetNextPageParams(new BigCommerceCommandConfig(i, this.RequestMaxLimit));
                 var categoriesWithinPage = ActionPolicy.Handle<Exception>().Retry(ActionPolicies.RetryCount, (ex, retryAttempt) =>
                 {
                     if (PageAdjuster.TryAdjustPageIfResponseTooLarge(new PageInfo(i, this.RequestMaxLimit), this.RequestMinLimit, ex, out var newPageInfo))
@@ -90,7 +91,7 @@ namespace BigCommerceNET
 
 			for (var i = 1; i < int.MaxValue; i++)
 			{
-				var endpoint = "";//mainEndpoint.ConcatParams(ParamsBuilder.CreateGetNextPageParams(new BigCommerceCommandConfig(i, RequestMaxLimit)));
+				var endpoint = ParamsBuilder.CreateGetNextPageParams(new BigCommerceCommandConfig(i, this.RequestMaxLimit));
 				var categoriesWithinPage = await ActionPolicyAsync.Handle<Exception>().RetryAsync(ActionPolicies.RetryCount, (ex, retryAttempt) =>
 				{
 					if (PageAdjuster.TryAdjustPageIfResponseTooLarge(new PageInfo(i, this.RequestMaxLimit), this.RequestMinLimit, ex, out var newPageInfo))

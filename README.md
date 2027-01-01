@@ -1,70 +1,107 @@
 # BigCommerceNET
-The following project is based on a generic Nuget package library (BigCommerceAccess), which was deprecated for unknown reasons.
 
-The current project refactors such library, using the latest .NET 8.0, and best standards for accessing WebAPIs (HttpClient, etc.) internally.
+BigCommerceNET is a .NET library for reading and updating the data of a BigCommerce store: products and their variants, categories, orders, brands and store details.
 
-The Test Project shows a hint at how to use the library and some of the many Models that can be accessed from the BigCommerce store.
+It started from BigCommerceAccess, a generic NuGet library that has been deprecated. This project refactors it for current .NET, with `HttpClient` and asynchronous calls.
+
+[NuGet package](https://www.nuget.org/packages/BigCommerceNET) | [Source code](https://github.com/OnInitiative-com/BigCommerceNET) | [License](https://github.com/OnInitiative-com/BigCommerceNET/blob/master/license.txt)
 
 ## Table of Contents
 
-- [Introduction](#introduction)
+- [What's New](#whats-new)
+- [Requirements](#requirements)
+- [Installation](#installation)
 - [Features](#features)
-- [Getting Started](#getting-started)
 - [Usage](#usage)
+- [Good to Know](#good-to-know)
+- [Test Project](#test-project)
 - [Contributing](#contributing)
 - [License](#license)
 
-## Introduction
+## What's New
 
-BigCommerceNET is a .NET library that provides a convenient way to interact with the BigCommerce API. It simplifies the process of integrating your .NET applications with BigCommerce, allowing you to manage products, orders, customers, and more.
+### 0.11.5
+
+- Targets .NET 11.0.
+- Fixed: `GetCategories` and `GetCategoriesAsync` return all categories of a store. Before, a store with more than 50 categories got only the first 50.
+- Updated dependencies: Newtonsoft.Json 13.0.4, ServiceStack.Text 10.6.0 and System.Configuration.ConfigurationManager 11.0.1. System.Data.DataSetExtensions and System.Runtime.CompilerServices.Unsafe are no longer needed, because .NET includes them.
+- A failed request is tried once more, in Debug and in Release builds alike. This is how 0.11.4 already worked.
+- No public class or method has changed.
+
+### Versions
+
+| Version | .NET |
+|---|---|
+| 0.11.5 | .NET 11.0 |
+| 0.11.4 | .NET 9.0 |
+| 0.11.1 to 0.11.3 | .NET 8.0 |
+
+## Requirements
+
+- .NET 11.0. For .NET 9.0 or .NET 10.0 use version 0.11.4, for .NET 8.0 version 0.11.3.
+- The credentials of a BigCommerce API account: store hash, client ID, client secret and access token. You create the account in the control panel of your store.
+
+## Installation
+
+```bash
+dotnet add package BigCommerceNET
+```
 
 ## Features
 
-- **Easy Integration:** Quickly integrate your .NET applications with the BigCommerce API.
-- **CRUD Operations:** Perform CRUD (Create, Read, Update, Delete) operations on products, orders, customers, and other resources.
-- **Authentication:** Support for OAuth 2.0, V2, and V3 API connectivity authentication to ensure secure communication with the BigCommerce API.
+| Service | What it does |
+|---|---|
+| Products | Reads all products with their variants and images, and optionally brand names and the weight unit. Updates the stock level of products and variants. |
+| Categories | Reads the store's categories. |
+| Orders | Reads the orders changed between two dates, with their products, coupons and shipping addresses. |
+| Store | Reads the store's name, domain and secure address. |
 
-## Getting Started
-
-Follow these steps to get started with BigCommerceNET:
-
-1. **Clone the Repository:**
-   ```bash
-   git clone https://github.com/your-username/BigCommerceNET.git
-2. **Install Dependencies:**
-   Install package BigCommerceNET from the Nuget repository.
-3. **Configure API Credentials:**
-   Obtain your BigCommerce API credentials and update the configuration file with your client ID, client secret, and other relevant details.
+- Every read and update is available as a normal and as an asynchronous method, except the store details, which have only the normal one.
+- Works with V3 credentials (store hash and access token) and with the older V2 credentials (user name and API key).
 
 ## Usage
 
-Here's a quick example of how to use BigCommerceNET in your .NET application:
-
 ```csharp
-// Initialize the BigCommerce client
-this.ConfigV3 = new BigCommerceConfig(ShortShopName, ClientId, ClientSecret, AccessToken);
+using BigCommerceNET;
+using BigCommerceNET.Models.Category;
+using BigCommerceNET.Models.Configuration;
+using BigCommerceNET.Models.Product;
 
-// Retrieve a list of products
- var service = this.BigCommerceFactory.CreateProductsService(this.ConfigV3);
+var factory = new BigCommerceFactory();
+var config = new BigCommerceConfig("store-hash", "client-id", "client-secret", "access-token");
 
- var products = await service.GetProductsAsync(CancellationToken.None, true);
+// All products, with brand names and the weight unit
+var productsService = factory.CreateProductsService(config);
+List<BigCommerceProduct> products = await productsService.GetProductsAsync(CancellationToken.None, true);
 
-// Retrieve a list of categories
- var service = this.BigCommerceFactory.CreateCategoriesService(this.ConfigV3);
+// Categories
+var categoriesService = factory.CreateCategoriesService(config);
+List<BigCommerceCategory> categories = await categoriesService.GetCategoriesAsync(CancellationToken.None);
 
- List<BigCommerceCategory> categories = service.GetCategories();
+// Orders of the last seven days
+var ordersService = factory.CreateOrdersService(config);
+var orders = await ordersService.GetOrdersAsync(DateTime.UtcNow.AddDays(-7), DateTime.UtcNow, CancellationToken.None);
 
-// Perform other operations as needed
-// ...
+// The store's name and address
+Console.WriteLine($"{productsService.GetStoreName()}: {productsService.GetStoreSafeURL()}");
 ```
+
+Keep your credentials out of your source code, for example in user secrets or environment variables.
+
+## Good to Know
+
+- **Large stores:** products, categories and orders are read page by page, up to 250 at a time, and returned together.
+- **Rate limits:** the library reads BigCommerce's rate limit headers and waits when few calls are left.
+- **Failed requests:** the library waits 5 seconds and tries once more. If that fails too, it throws an exception that names the address.
+
+## Test Project
+
+The `TestProject` folder holds a small console application that lists the categories and products of a store. Replace the placeholders in `BigCommerceStoreAccess.cs` with your own credentials to run it, and do not commit them.
 
 ## Contributing
 
-We welcome contributions! If you find any issues, have feature requests, or want to contribute in any other way, please open an issue or submit a pull request.
+We welcome contributions! If you find an issue or have a feature request, please open an issue or submit a pull request.
 
 ## License
-This project is licensed under the [BSD-3-Clause license](https://github.com/OnInitiative-com/BigCommerceNET/blob/master/license.txt)
 
-
-
-
+This project is licensed under the [BSD-3-Clause license](https://github.com/OnInitiative-com/BigCommerceNET/blob/master/license.txt).

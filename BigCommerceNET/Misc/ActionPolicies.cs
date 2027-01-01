@@ -8,14 +8,10 @@ namespace BigCommerceNET.Misc
     /// </summary>
     public static class ActionPolicies
 	{
-#if DEBUG
         /// <summary>
         /// The retry count.
         /// </summary>
         public const int RetryCount = 1;
-#else
-		public const int RetryCount = 10;
-#endif
 
         /// <summary>
         /// Submits a <see cref="ActionPolicy"/>.
