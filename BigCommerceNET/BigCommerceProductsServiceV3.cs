@@ -74,7 +74,7 @@ namespace BigCommerceNET
             for (var i = 1; i < int.MaxValue; i++)
             {
                 var endpoint = mainEndpoint.ConcatParams(ParamsBuilder.CreateGetNextPageParams(new BigCommerceCommandConfig(i, RequestMaxLimit)));
-                var productsWithinPage = ActionPolicy.Handle<Exception>().Retry(ActionPolicies.RetryCount, (ex, retryAttempt) =>
+                var productsWithinPage = ActionPolicy.From(ActionPolicies.CanRetry).Retry(ActionPolicies.RetryCount, (ex, retryAttempt) =>
                 {
                     if (PageAdjuster.TryAdjustPageIfResponseTooLarge(new PageInfo(i, this.RequestMaxLimit), this.RequestMinLimit, ex, out var newPageInfo))
                     {
@@ -84,13 +84,10 @@ namespace BigCommerceNET
 
                     ActionPolicies.LogRetryAndWait(ex, marker, endpoint, retryAttempt);
                 }).Get(() => {
-                    return this._webRequestServices.GetResponseByRelativeUrl<BigCommerceProductInfoData>(BigCommerceCommand.GetProductsV3, endpoint, marker);
+                    return Complete(this._webRequestServices.GetResponseByRelativeUrl<BigCommerceProductInfoData>(BigCommerceCommand.GetProductsV3, endpoint, marker), x => x.Data != null, BigCommerceCommand.GetProductsV3);
                 });
 
                 this.CreateApiDelay(productsWithinPage.Limits).Wait(); //API requirement
-
-                if (productsWithinPage.Response == null)
-                    break;
 
                 foreach (var product in productsWithinPage.Response.Data)
                 {
@@ -184,7 +181,7 @@ namespace BigCommerceNET
 			for (var i = 1; i < int.MaxValue; i++)
 			{
 				var endpoint = mainEndpoint.ConcatParams(ParamsBuilder.CreateGetNextPageParams(new BigCommerceCommandConfig(i, RequestMaxLimit)));
-				var productsWithinPage = await ActionPolicyAsync.Handle<Exception>().RetryAsync(ActionPolicies.RetryCount, (ex, retryAttempt) =>
+				var productsWithinPage = await ActionPolicyAsync.From(ActionPolicies.CanRetry).RetryAsync(ActionPolicies.RetryCount, (ex, retryAttempt) =>
 				{
 					if (PageAdjuster.TryAdjustPageIfResponseTooLarge(new PageInfo(i, this.RequestMaxLimit), this.RequestMinLimit, ex, out var newPageInfo))
 					{
@@ -193,14 +190,11 @@ namespace BigCommerceNET
 					}
 
 					return ActionPolicies.LogRetryAndWaitAsync(ex, marker, endpoint, retryAttempt);
-				}).Get(() => {
-					return this._webRequestServices.GetResponseByRelativeUrlAsync<BigCommerceProductInfoData>(BigCommerceCommand.GetProductsV3, endpoint, marker);
+				}).Get(async () => {
+					return Complete(await this._webRequestServices.GetResponseByRelativeUrlAsync<BigCommerceProductInfoData>(BigCommerceCommand.GetProductsV3, endpoint, marker), x => x.Data != null, BigCommerceCommand.GetProductsV3);
 				});
 
 				await this.CreateApiDelay(productsWithinPage.Limits, token); //API requirement
-
-				if (productsWithinPage.Response == null)
-					break;
 
 				foreach (var product in productsWithinPage.Response.Data)
 				{

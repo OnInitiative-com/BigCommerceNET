@@ -35,7 +35,7 @@ namespace BigCommerceNET
             for (var i = 1; i < int.MaxValue; i++)
             {
                 var endpoint = ParamsBuilder.CreateGetNextPageParams(new BigCommerceCommandConfig(i, this.RequestMaxLimit));
-                var categoriesWithinPage = ActionPolicy.Handle<Exception>().Retry(ActionPolicies.RetryCount, (ex, retryAttempt) =>
+                var categoriesWithinPage = ActionPolicy.From(ActionPolicies.CanRetry).Retry(ActionPolicies.RetryCount, (ex, retryAttempt) =>
                 {
                     if (PageAdjuster.TryAdjustPageIfResponseTooLarge(new PageInfo(i, this.RequestMaxLimit), this.RequestMinLimit, ex, out var newPageInfo))
                     {
@@ -45,13 +45,10 @@ namespace BigCommerceNET
 
                     ActionPolicies.LogRetryAndWait(ex, marker, endpoint, retryAttempt);
                 }).Get(() => {
-                    return this._webRequestServices?.GetResponseByRelativeUrl<BigCommerceCategoryInfoData>(BigCommerceCommand.GetCategoriesV3, endpoint, marker);
+                    return Complete(this._webRequestServices!.GetResponseByRelativeUrl<BigCommerceCategoryInfoData>(BigCommerceCommand.GetCategoriesV3, endpoint, marker), x => x.Data != null, BigCommerceCommand.GetCategoriesV3);
                 });
 
                 this.CreateApiDelay(categoriesWithinPage!.Limits).Wait(); //API requirement
-
-                if (categoriesWithinPage.Response == null)
-                    break;
 
                 foreach (var category in categoriesWithinPage.Response.Data)
                 {
@@ -92,7 +89,7 @@ namespace BigCommerceNET
 			for (var i = 1; i < int.MaxValue; i++)
 			{
 				var endpoint = ParamsBuilder.CreateGetNextPageParams(new BigCommerceCommandConfig(i, this.RequestMaxLimit));
-				var categoriesWithinPage = await ActionPolicyAsync.Handle<Exception>().RetryAsync(ActionPolicies.RetryCount, (ex, retryAttempt) =>
+				var categoriesWithinPage = await ActionPolicyAsync.From(ActionPolicies.CanRetry).RetryAsync(ActionPolicies.RetryCount, (ex, retryAttempt) =>
 				{
 					if (PageAdjuster.TryAdjustPageIfResponseTooLarge(new PageInfo(i, this.RequestMaxLimit), this.RequestMinLimit, ex, out var newPageInfo))
 					{
@@ -101,14 +98,11 @@ namespace BigCommerceNET
 					}
 
 					return ActionPolicies.LogRetryAndWaitAsync(ex, marker, endpoint, retryAttempt);
-				}).Get(() => {
-					return this._webRequestServices!.GetResponseByRelativeUrlAsync<BigCommerceCategoryInfoData>(BigCommerceCommand.GetCategoriesV3, endpoint, marker);
+				}).Get(async () => {
+					return Complete(await this._webRequestServices!.GetResponseByRelativeUrlAsync<BigCommerceCategoryInfoData>(BigCommerceCommand.GetCategoriesV3, endpoint, marker), x => x.Data != null, BigCommerceCommand.GetCategoriesV3);
 				});
 
 				await this.CreateApiDelay(categoriesWithinPage.Limits, token ); //API requirement
-
-				if (categoriesWithinPage.Response == null)
-					break;
 
 				foreach (var category in categoriesWithinPage.Response.Data)
 				{

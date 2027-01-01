@@ -2,12 +2,14 @@
 using System.Net.Http.Headers;
 using System.Runtime.CompilerServices;
 using System.Text;
+using System.Text.RegularExpressions;
 using BigCommerceNET.Misc;
 using BigCommerceNET.Models;
 using BigCommerceNET.Models.Command;
 using BigCommerceNET.Models.Configuration;
 using BigCommerceNET.Models.Throttling;
 using Newtonsoft.Json;
+using Newtonsoft.Json.Linq;
 
 namespace BigCommerceNET.Services
 {
@@ -20,6 +22,11 @@ namespace BigCommerceNET.Services
         /// Request timeout ms.
         /// </summary>
         private const int RequestTimeoutMs = 30 * 60 * 1000;
+
+        /// <summary>
+        /// How many times to wait when BigCommerce answers 429 Too Many Requests.
+        /// </summary>
+        private const int MaxTooManyRequestsWaits = 5;
 
         /// <summary>
         /// The config.
@@ -97,11 +104,11 @@ namespace BigCommerceNET.Services
 
             try
             {
-                var httpClient = CreateHttpClient();
-                var content = new StringContent(jsonContent, Encoding.UTF8, "application/json");
-                var response = httpClient.PutAsync(url, content).Result; // Blocking call to perform the PUT request
+                using var httpClient = CreateHttpClient();
+                using var response = SendAsync(() => httpClient.PutAsync(url, new StringContent(jsonContent, Encoding.UTF8, "application/json"))).Result; // Blocking call to perform the PUT request
 
                 responseStatusCode = response.StatusCode.ToString();
+                ThrowIfRefusedAsync(response, url).GetAwaiter().GetResult();
                 var currentLimits = ParseLimits(response);
                 LogCallEnded(url, marker, callerMethodName!, responseStatusCode, null, currentLimits.CallsRemaining.ToString(), null);
                 return currentLimits;
@@ -145,10 +152,10 @@ namespace BigCommerceNET.Services
 
             try
             {
-                var httpClient = CreateHttpClient();
-                var content = new StringContent(jsonContent, Encoding.UTF8, "application/json");
-                var response = await httpClient.PutAsync(url, content);
+                using var httpClient = CreateHttpClient();
+                using var response = await SendAsync(() => httpClient.PutAsync(url, new StringContent(jsonContent, Encoding.UTF8, "application/json")));
                 responseStatusCode = response.StatusCode.ToString();
+                await ThrowIfRefusedAsync(response, url);
 
                 var currentLimits = ParseLimits(response);
                 LogCallEnded(url, marker, callerMethodName!, responseStatusCode, null, currentLimits.CallsRemaining.ToString(), null);
@@ -181,14 +188,11 @@ namespace BigCommerceNET.Services
                 {                   
                     var timeoutToken = this.GetTimeoutToken(RequestTimeoutMs);
                     using (timeoutToken.Register(() => client.CancelPendingRequests()))
-                    using (var response = await client.GetAsync(url, HttpCompletionOption.ResponseHeadersRead, timeoutToken))
+                    using (var response = await SendAsync(() => client.GetAsync(url, HttpCompletionOption.ResponseHeadersRead, timeoutToken)))
                     {
                         responseStatusCode = response.StatusCode;
 
-                        if (!response.IsSuccessStatusCode)
-                        {
-                            // Handle non-success status codes if needed
-                        }
+                        await ThrowIfRefusedAsync(response, url);
 
                         timeoutToken.ThrowIfCancellationRequested();
                         result = await this.ParseResponseAsync<T>(response, marker, url, callerMethodName!);
@@ -201,6 +205,103 @@ namespace BigCommerceNET.Services
             {
                 throw this.HandleExceptionAndLog(url, marker, callerMethodName!, responseStatusCode.ToString(), ex);
             }
+        }
+
+        /// <summary>
+        /// Sends a request. While BigCommerce answers 429 Too Many Requests, waits as long as it asks for and sends it again.
+        /// </summary>
+        /// <param name="send">Sends the request.</param>
+        /// <returns>The answer.</returns>
+        private static async Task<HttpResponseMessage> SendAsync(Func<Task<HttpResponseMessage>> send)
+        {
+            for (var attempt = 1; ; attempt++)
+            {
+                var response = await send().ConfigureAwait(false);
+
+                if (response.StatusCode != HttpStatusCode.TooManyRequests || attempt > MaxTooManyRequestsWaits)
+                    return response;
+
+                var wait = GetTooManyRequestsWait(response, attempt);
+                response.Dispose();
+
+                await Task.Delay(wait).ConfigureAwait(false);
+            }
+        }
+
+        /// <summary>
+        /// Gets how long to wait after 429 Too Many Requests: until the quota refreshes, at most a minute. Without that header BigCommerce is under high load.
+        /// </summary>
+        /// <param name="response">The response.</param>
+        /// <param name="attempt">The number of the attempt.</param>
+        /// <returns>The time to wait.</returns>
+        private static TimeSpan GetTooManyRequestsWait(HttpResponseMessage response, int attempt)
+        {
+            if (response.Headers.TryGetValues("X-Rate-Limit-Time-Reset-Ms", out var reset) && int.TryParse(reset.FirstOrDefault(), out var milliseconds) && milliseconds >= 0)
+                return TimeSpan.FromMilliseconds(Math.Min(milliseconds + 100, 60000));
+
+            return TimeSpan.FromSeconds(5 * attempt);
+        }
+
+        /// <summary>
+        /// Throws an exception that says what BigCommerce answered, unless the request was successful.
+        /// </summary>
+        /// <param name="response">The response.</param>
+        /// <param name="url">The url.</param>
+        /// <returns>A Task.</returns>
+        private static async Task ThrowIfRefusedAsync(HttpResponseMessage response, string url)
+        {
+            if (response.IsSuccessStatusCode)
+                return;
+
+            var body = await response.Content.ReadAsStringAsync().ConfigureAwait(false);
+
+            var message = $"BigCommerce answered {(int)response.StatusCode} {response.ReasonPhrase} to {GetPath(url)}.";
+            var reason = GetReason(body);
+
+            if (!string.IsNullOrWhiteSpace(reason) && !string.Equals(reason, response.ReasonPhrase, StringComparison.OrdinalIgnoreCase))
+                message += $" Reason: {reason.TrimEnd('.')}.";
+
+            if (response.StatusCode == HttpStatusCode.Unauthorized)
+                message += " Check the store hash and the access token.";
+            else if (response.StatusCode == HttpStatusCode.Forbidden)
+                message += " Check the OAuth scopes of the API account.";
+
+            throw new HttpRequestException(message, null, response.StatusCode);
+        }
+
+        /// <summary>
+        /// Gets the reason from the body of a refusal: "title" in V3, "message" in V2.
+        /// </summary>
+        /// <param name="body">The body.</param>
+        /// <returns>The reason, or null if the body holds none.</returns>
+        private static string? GetReason(string body)
+        {
+            try
+            {
+                var answer = JToken.Parse(body);
+
+                if (answer is JArray list)
+                    answer = list.FirstOrDefault() ?? answer;
+
+                var reason = (answer as JObject)?["title"] ?? (answer as JObject)?["message"];
+                var text = reason?.Type == JTokenType.String ? (string?)reason : null;
+
+                return text?.Length > 200 ? text.Substring(0, 200) : text;
+            }
+            catch (JsonException)
+            {
+                return null;
+            }
+        }
+
+        /// <summary>
+        /// Gets the path of an address for a message, without the store hash.
+        /// </summary>
+        /// <param name="url">The url.</param>
+        /// <returns>The path.</returns>
+        private static string GetPath(string url)
+        {
+            return Regex.Replace(new Uri(url).AbsolutePath, "^/stores/[^/]+", string.Empty);
         }
 
         /// <summary>
@@ -442,6 +543,10 @@ namespace BigCommerceNET.Services
                 ChannelAccountId = _config.ChannelAccountId
             }, ex);
 
+            // What BigCommerce answered says more than the address that failed
+            if (ex is HttpRequestException { StatusCode: not null })
+                return ex;
+
             return new Exception(string.Format("Marker: '{0}'. Call to url '{1}' failed", marker, url), ex);
         }
 
@@ -495,10 +600,11 @@ namespace BigCommerceNET.Services
 
                 using (var httpClient = CreateHttpClient())
                 {
-                    using (var response = httpClient.GetAsync(url).Result) // Blocking call to get the response synchronously
+                    using (var response = SendAsync(() => httpClient.GetAsync(url)).Result) // Blocking call to get the response synchronously
                     {
                         responseStatusCode = response.StatusCode;
-                        
+                        ThrowIfRefusedAsync(response, url).GetAwaiter().GetResult();
+
                         return ParseResponse<T>(response, marker, url, callerMethodName!, responseStatusCode);
                     }
                 }

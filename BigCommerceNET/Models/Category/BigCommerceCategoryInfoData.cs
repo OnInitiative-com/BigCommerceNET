@@ -19,7 +19,7 @@ namespace BigCommerceNET.Models.Category
         /// </summary>
         public BigCommerceCategoryInfoData()
 		{
-			this.Data = new BigCommerceCategoryInfo[500];
+			this.Data = null!; // An answer without data must not look like a list
 		}
 	}
 	

@@ -40,7 +40,7 @@ namespace BigCommerceNET
         {
             var command = BigCommerceCommand.GetStoreV2_OAuth;
             var store = ActionPolicies.Get(marker, command.Command).Get(() =>
-             this._webRequestServices.GetResponseByRelativeUrl<BigCommerceStore>(command, string.Empty, marker));
+             Complete(this._webRequestServices.GetResponseByRelativeUrl<BigCommerceStore>(command, string.Empty, marker), _ => true, command));
             this.CreateApiDelay(store.Limits).Wait(); //API requirement
 
             foreach (var product in products)
@@ -61,7 +61,7 @@ namespace BigCommerceNET
 		{
 			var command = BigCommerceCommand.GetStoreV2_OAuth;
 			var store = await ActionPolicies.GetAsync(marker, command.Command).Get(async () =>
-			 await this._webRequestServices.GetResponseByRelativeUrlAsync<BigCommerceStore>(command, string.Empty, marker));
+			 Complete(await this._webRequestServices.GetResponseByRelativeUrlAsync<BigCommerceStore>(command, string.Empty, marker), _ => true, command));
 			await this.CreateApiDelay(store.Limits, token); //API requirement
 
 			foreach (var product in products)
@@ -214,7 +214,7 @@ namespace BigCommerceNET
         {
             var command = BigCommerceCommand.GetStoreV2_OAuth;
             var store = ActionPolicies.Get(marker, command.Command).Get(() =>
-            this._webRequestServices.GetResponseByRelativeUrl<BigCommerceStore>(command, string.Empty, marker));
+            Complete(this._webRequestServices.GetResponseByRelativeUrl<BigCommerceStore>(command, string.Empty, marker), _ => true, command));
             this.CreateApiDelay(store.Limits).Wait(); //API requirement
 
             return store.Response.Name!;
@@ -230,7 +230,7 @@ namespace BigCommerceNET
         {
             var command = BigCommerceCommand.GetStoreV2_OAuth;
             var store = ActionPolicies.Get(marker, command.Command).Get(() =>
-             this._webRequestServices.GetResponseByRelativeUrl<BigCommerceStore>(command, string.Empty, marker));
+             Complete(this._webRequestServices.GetResponseByRelativeUrl<BigCommerceStore>(command, string.Empty, marker), _ => true, command));
             this.CreateApiDelay(store.Limits).Wait(); //API requirement
 
             return store.Response.Domain!;
@@ -245,7 +245,7 @@ namespace BigCommerceNET
         {
             var command = BigCommerceCommand.GetStoreV2_OAuth;
             var store = ActionPolicies.Get(marker, command.Command).Get(() =>
-             this._webRequestServices.GetResponseByRelativeUrl<BigCommerceStore>(command, string.Empty, marker));
+             Complete(this._webRequestServices.GetResponseByRelativeUrl<BigCommerceStore>(command, string.Empty, marker), _ => true, command));
             this.CreateApiDelay(store.Limits).Wait(); //API requirement
 
             return store.Response.SecureURL!;

@@ -1,4 +1,5 @@
-﻿using Netco.ActionPolicyServices;
+﻿using System.Net;
+using Netco.ActionPolicyServices;
 using Netco.Utils;
 
 namespace BigCommerceNET.Misc
@@ -14,6 +15,16 @@ namespace BigCommerceNET.Misc
         public const int RetryCount = 1;
 
         /// <summary>
+        /// Tells whether a failed request can succeed at a second try. A refusal such as 401 Unauthorized would only be repeated.
+        /// </summary>
+        /// <param name="ex">The exception.</param>
+        /// <returns>False for a 4xx answer, otherwise true.</returns>
+        internal static bool CanRetry(Exception ex)
+        {
+            return ex is not HttpRequestException { StatusCode: >= HttpStatusCode.BadRequest and < HttpStatusCode.InternalServerError };
+        }
+
+        /// <summary>
         /// Submits a <see cref="ActionPolicy"/>.
         /// </summary>
         /// <param name="marker">The marker.</param>
@@ -21,7 +32,7 @@ namespace BigCommerceNET.Misc
         /// <returns>An ActionPolicy.</returns>
         public static ActionPolicy Submit( string marker, string url )
 		{
-			return ActionPolicy.Handle< Exception >().Retry( RetryCount, ( ex, i ) =>
+			return ActionPolicy.From( CanRetry ).Retry( RetryCount, ( ex, i ) =>
 			{
 				var delay = TimeSpan.FromSeconds( 5 + 20 * i );
 				BigCommerceLogger.LogTraceException( new RetryInfo()
@@ -45,7 +56,7 @@ namespace BigCommerceNET.Misc
         /// <returns>An ActionPolicyAsync.</returns>
         public static ActionPolicyAsync SubmitAsync( string marker, string url )
 		{
-			return ActionPolicyAsync.Handle< Exception >().RetryAsync( RetryCount, async ( ex, i ) =>
+			return ActionPolicyAsync.From( CanRetry ).RetryAsync( RetryCount, async ( ex, i ) =>
 			{
 				var delay = TimeSpan.FromSeconds( 5 + 20 * i );
 				BigCommerceLogger.LogTraceException( new RetryInfo()
@@ -69,7 +80,7 @@ namespace BigCommerceNET.Misc
         /// <returns>An ActionPolicy.</returns>
         public static ActionPolicy Get( string marker, string url )
 		{
-			return ActionPolicy.Handle< Exception >().Retry( RetryCount, ( ex, retryAttempt ) => { 
+			return ActionPolicy.From( CanRetry ).Retry( RetryCount, ( ex, retryAttempt ) => { 
 				var delay = TimeSpan.FromSeconds( 5 + 20 * retryAttempt );
 				BigCommerceLogger.LogTraceException( new RetryInfo()
 				{
@@ -92,7 +103,7 @@ namespace BigCommerceNET.Misc
         /// <returns>An ActionPolicyAsync.</returns>
         public static ActionPolicyAsync GetAsync( string marker, string url )
 		{
-			return ActionPolicyAsync.Handle< Exception >().RetryAsync( RetryCount, async ( ex, retryAttempt ) => { 
+			return ActionPolicyAsync.From( CanRetry ).RetryAsync( RetryCount, async ( ex, retryAttempt ) => { 
 				var delay = TimeSpan.FromSeconds( 5 + 20 * retryAttempt );
 				BigCommerceLogger.LogTraceException( new RetryInfo()
 				{

@@ -20,6 +20,12 @@ It started from BigCommerceAccess, a generic NuGet library that has been depreca
 
 ## What's New
 
+### 0.11.6
+
+- A request that BigCommerce refuses throws an `HttpRequestException` with the status code and a clear message, for example "BigCommerce answered 401 Unauthorized to /v3/catalog/categories. Check the store hash and the access token." Before, a refusal often ended in "Object reference not set to an instance of an object", in an empty list, or, for an update, in no error at all.
+- When BigCommerce answers 429 Too Many Requests, the library waits until the quota refreshes and sends the request again.
+- An empty answer in the middle of a list of products or categories throws an exception. Before, the list simply ended there.
+
 ### 0.11.5
 
 - Targets .NET 11.0.
@@ -32,7 +38,7 @@ It started from BigCommerceAccess, a generic NuGet library that has been depreca
 
 | Version | .NET |
 |---|---|
-| 0.11.5 | .NET 11.0 |
+| 0.11.5 and 0.11.6 | .NET 11.0 |
 | 0.11.4 | .NET 9.0 |
 | 0.11.1 to 0.11.3 | .NET 8.0 |
 
@@ -92,7 +98,9 @@ Keep your credentials out of your source code, for example in user secrets or en
 
 - **Large stores:** products, categories and orders are read page by page, up to 250 at a time, and returned together.
 - **Rate limits:** the library reads BigCommerce's rate limit headers and waits when few calls are left.
-- **Failed requests:** the library waits 5 seconds and tries once more. If that fails too, it throws an exception that names the address.
+- **Too many requests:** the library waits as long as BigCommerce asks for, up to five times.
+- **Failed requests:** after a server error or a broken connection, the library waits 5 seconds and tries once more, then it throws an exception.
+- **Refused requests:** a refusal such as 401 or 403 is not repeated. Catch `HttpRequestException` and read its `StatusCode`.
 
 ## Test Project
 

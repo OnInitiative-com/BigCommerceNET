@@ -19,7 +19,7 @@ namespace BigCommerceNET.Models.Product
         /// </summary>
         public BigCommerceProductInfoData()
 		{
-			this.Data = new List< BigCommerceProductInfo >();
+			this.Data = null!; // An answer without data must not look like an empty list
 		}
 	}
 }

@@ -11,13 +11,13 @@
     <PackageReadmeFile>README.md</PackageReadmeFile>
     <RepositoryUrl>https://github.com/OnInitiative-com/BigCommerceNET</RepositoryUrl>
     <PackageTags>bigcommerce</PackageTags>
-    <PackageReleaseNotes>Updated to .NET 11.0. Reads all categories of a store, not only the first 50.</PackageReleaseNotes>
-    <AssemblyVersion>0.11.5</AssemblyVersion>
-    <FileVersion>0.11.5</FileVersion>
+    <PackageReleaseNotes>Clear errors when BigCommerce refuses a request, waiting when there are too many requests, and no more incomplete lists.</PackageReleaseNotes>
+    <AssemblyVersion>0.11.6</AssemblyVersion>
+    <FileVersion>0.11.6</FileVersion>
     <PackageLicenseFile>license.txt</PackageLicenseFile>
     <PackageRequireLicenseAcceptance>True</PackageRequireLicenseAcceptance>
     <PackageIcon>app_logo.png</PackageIcon>
-    <Version>0.11.5</Version>
+    <Version>0.11.6</Version>
     <Company>ON INITIATIVE LLC</Company>
     <Authors>ON INITIATIVE LLC</Authors>
 	<GenerateDocumentationFile>true</GenerateDocumentationFile>

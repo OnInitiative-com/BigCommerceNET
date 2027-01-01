@@ -1,6 +1,8 @@
 ﻿using System;
 using System.Threading;
 using System.Threading.Tasks;
+using BigCommerceNET.Models;
+using BigCommerceNET.Models.Command;
 using BigCommerceNET.Models.Throttling;
 
 namespace BigCommerceNET
@@ -61,6 +63,18 @@ namespace BigCommerceNET
 			var result = ( int )Math.Ceiling( ( double )itemsCount / RequestMaxLimit );
 			return result;
 		}
+
+        /// <summary>
+        /// Checks that an answer holds its data. V3 sends a list even when it is empty, so an answer without one must not be taken for the end of the list.
+        /// </summary>
+        /// <param name="answer">The answer.</param>
+        /// <param name="hasData">Tells whether the answer holds its data.</param>
+        /// <param name="command">The command.</param>
+        /// <returns>The answer.</returns>
+        private protected static BigCommerceResponse<T> Complete<T>(BigCommerceResponse<T> answer, Func<T, bool> hasData, BigCommerceCommand command) where T : class
+        {
+            return answer.Response != null && hasData(answer.Response) ? answer : throw new InvalidDataException($"BigCommerce sent an answer without data to {command.Command}.");
+        }
 
         /// <summary>
         /// Gets the marker.
